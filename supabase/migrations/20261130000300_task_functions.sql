@@ -100,9 +100,7 @@ begin
       raise exception 'Selected department is not mapped to the unit.' using errcode = '22023', hint = 'department_id';
     end if;
   end if;
-  if not (public.in_scope(p_company, p_unit, p_department)
-          or exists (select 1 from public.employees e where e.id = public.current_employee_id() and e.company_id = p_company
-                     and e.unit_id is not distinct from p_unit and e.department_id is not distinct from p_department)) then
+  if not public.in_scope(p_company, p_unit, p_department) then
     raise exception 'You do not have access to the selected company, unit or department.' using errcode = '42501', hint = 'company_id';
   end if;
 end;
