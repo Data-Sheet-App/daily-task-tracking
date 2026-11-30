@@ -318,6 +318,15 @@ create policy settings_select_anon on public.application_settings for select to 
 create policy settings_write on public.application_settings for all to authenticated
   using (public.has_permission('settings.manage')) with check (public.has_permission('settings.manage'));
 
+-- Hosted projects no longer grant table privileges to API roles by default; RLS policies decide row access.
+grant usage on schema public to anon, authenticated, service_role;
+grant select on all tables in schema public to anon;
+grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;
+alter default privileges in schema public grant select on tables to anon;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated, service_role;
+alter default privileges in schema public grant usage, select on sequences to authenticated, service_role;
+
 -- Defence in depth: regular users can never modify history directly.
 revoke insert, update, delete on public.task_comments, public.task_activity_history,
   public.task_commitment_history, public.audit_logs, public.task_number_counters from anon, authenticated;
