@@ -182,6 +182,7 @@ select pg_temp.ok((select designation_code ~ '^DSG-\d{4}$' from public.designati
 update public.employees set designation = 'Auto Designation' where employee_name = 'Auto Emp';
 update public.designations set designation_name = 'Renamed Designation' where designation_name = 'Auto Designation';
 select pg_temp.ok((select designation from public.employees where employee_name = 'Auto Emp') = 'Renamed Designation', 'renaming a designation updates employees');
+select pg_temp.throws($q$update public.designations set designation_name = '' where designation_name = 'Renamed Designation'$q$, 'check constraint', 'blank designation names are rejected');
 select pg_temp.login('viewer@demo.local');
 select pg_temp.throws($q$insert into public.designations(designation_name) values ('Viewer Designation')$q$, 'row-level security', 'viewer cannot add designations');
 

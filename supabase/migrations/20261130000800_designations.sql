@@ -2,7 +2,7 @@
 create table public.designations (
   id uuid primary key default gen_random_uuid(),
   designation_code text not null unique,
-  designation_name text not null unique,
+  designation_name text not null unique check (btrim(designation_name) <> ''),
   is_active boolean not null default true,
   display_order integer not null default 0,
   created_at timestamptz not null default now(),
