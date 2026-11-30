@@ -33,3 +33,21 @@ grant usage, select on public.designation_code_seq to authenticated, service_rol
 insert into public.designations(designation_name)
 select distinct trim(designation) from public.employees where nullif(trim(designation), '') is not null
 on conflict (designation_name) do nothing;
+
+-- Renaming a designation renames it on the employees that hold it.
+create or replace function public.cascade_designation_rename()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.designation_name is distinct from old.designation_name then
+    update public.employees set designation = new.designation_name where designation = old.designation_name;
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.cascade_designation_rename() from public, anon, authenticated;
+create trigger designations_cascade_rename after update of designation_name on public.designations
+  for each row execute function public.cascade_designation_rename();
