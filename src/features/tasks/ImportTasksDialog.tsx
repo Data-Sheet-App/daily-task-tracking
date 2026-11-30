@@ -13,7 +13,7 @@ const HEADERS = ['Task Date', 'Company Code', 'Unit Code', 'Department Code', 'T
 
 interface Parsed { row: number; payload?: Record<string, unknown>; error?: string; result?: string }
 
-function toIso(v: unknown): string | null {
+function toIso(v: unknown, dateOnlyTime = '18:00'): string | null {
   if (!v) return null
   if (v instanceof Date) return v.toISOString()
   const s = String(v).trim()
@@ -21,7 +21,7 @@ function toIso(v: unknown): string | null {
   if (/[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i.test(s)) { const d = new Date(s); return isNaN(d.getTime()) ? null : d.toISOString() }
   const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(s)
   if (m) return fromLocalInput(`${m[1]}T${m[2]}`)
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return fromLocalInput(`${s}T18:00`)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return fromLocalInput(`${s}T${dateOnlyTime}`)
   const d = new Date(s)
   return isNaN(d.getTime()) ? null : d.toISOString()
 }
@@ -59,9 +59,11 @@ export function ImportTasksDialog({ open, onOpenChange }: { open: boolean; onOpe
         if (!desc) errs.push('Description required')
         const commit = toIso(r['Commitment Date'])
         if (!commit) errs.push('Invalid commitment date')
+        const taskDate = toIso(r['Task Date'], '00:00')
+        if (commit && taskDate && commit < taskDate) errs.push('Commitment date is before task date')
         if (errs.length) return { row: i + 2, error: errs.join('; ') }
         return { row: i + 2, payload: {
-          task_date: toIso(r['Task Date']) ?? undefined, company_id: company!.id, unit_id: unit?.id ?? null, department_id: dept?.id ?? null,
+          task_date: taskDate ?? undefined, company_id: company!.id, unit_id: unit?.id ?? null, department_id: dept?.id ?? null,
           task_type_id: type?.id ?? null, description: desc, assigned_to_id: emp!.id, priority_id: prio?.id ?? null, commitment_at: commit,
           remark: String(r['Remark'] ?? '').trim() || null,
         } }
