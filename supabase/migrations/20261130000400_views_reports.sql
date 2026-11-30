@@ -48,7 +48,7 @@ left join public.priorities p on p.id = t.priority_id
 join public.task_statuses s on s.id = t.status_id
 left join public.user_profiles ub on ub.id = t.updated_by
 left join public.user_profiles cb on cb.id = t.created_by
-cross join lateral (select coalesce(public.app_setting('timezone') #>> '{}', 'Asia/Kolkata') as v) tz;
+cross join lateral (select coalesce(nullif(public.app_setting('timezone') #>> '{}', ''), 'Asia/Kolkata') as v) tz;
 
 -- Names of comment/history authors (user_profiles is otherwise private)
 create or replace view public.v_task_comments with (security_invoker = true) as
@@ -87,7 +87,7 @@ $$;
 create or replace function public.dashboard_metrics(p_filters jsonb default '{}'::jsonb)
 returns jsonb language plpgsql stable security invoker set search_path = public as $$
 declare
-  v_tz text := coalesce(public.app_setting('timezone') #>> '{}', 'Asia/Kolkata');
+  v_tz text := coalesce(nullif(public.app_setting('timezone') #>> '{}', ''), 'Asia/Kolkata');
   v_today_start timestamptz := date_trunc('day', now() at time zone v_tz) at time zone v_tz;
   v_me uuid := public.current_employee_id();
   v_from timestamptz := coalesce(nullif(p_filters ->> 'date_from','')::timestamptz, v_today_start - interval '29 days');
@@ -233,7 +233,9 @@ language sql stable security invoker set search_path = public as $$
     os.status_name, os.display_color, cs.status_name, cs.display_color, cs.status_category,
     p.remarks, p.last_change_by, p.last_change_at,
     (p.task_date < p_from and os.status_category in ('open','review')),
-    (cs.status_category = 'completed' and p.completed_at >= p_from and p.completed_at < p_to),
+    exists (select 1 from public.task_activity_history h join public.task_statuses hs on hs.id = h.new_ref
+            where h.task_id = p.id and h.field_name = 'status_id' and hs.status_category = 'completed'
+              and h.created_at >= p_from and h.created_at < p_to),
     (p.task_date >= p_from),
     (cs.status_category in ('open','review') and p.commit_at_close < least(p_to, now())),
     p.acts

@@ -60,14 +60,14 @@ $$;
 
 create or replace function public.can_view_task(p_task public.tasks)
 returns boolean language sql stable security definer set search_path = public as $$
-  select public.is_active_user() and (
+  select coalesce(public.is_active_user() and (
     public.is_super_admin()
     or p_task.created_by = auth.uid()
     or (not p_task.is_draft and (
           p_task.assigned_to_id = public.current_employee_id()
        or p_task.assigned_from_id = public.current_employee_id()
        or (public.has_permission('task.view_all') and public.in_scope(p_task.company_id, p_task.unit_id, p_task.department_id))
-       or public.is_reporting_manager_of(p_task.assigned_to_id))));
+       or public.is_reporting_manager_of(p_task.assigned_to_id)))), false);
 $$;
 
 create or replace function public.can_view_task_id(p_task_id uuid)
@@ -78,13 +78,31 @@ $$;
 -- Owner-level management: creator, assigner, manager in scope, super admin.
 create or replace function public.can_manage_task(p_task public.tasks)
 returns boolean language sql stable security definer set search_path = public as $$
-  select public.is_active_user() and (
+  select coalesce(public.is_active_user() and (
     public.is_super_admin()
     or (public.has_permission('task.edit') and (
           p_task.created_by = auth.uid()
        or p_task.assigned_from_id = public.current_employee_id()
        or public.is_reporting_manager_of(p_task.assigned_to_id)
-       or (public.has_permission('task.review') and public.in_scope(p_task.company_id, p_task.unit_id, p_task.department_id)))));
+       or (public.has_permission('task.review') and public.in_scope(p_task.company_id, p_task.unit_id, p_task.department_id))))), false);
+$$;
+
+-- Contributors may add remarks/attachments: the assignee or a task manager.
+create or replace function public.can_update_task_id(p_task_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select public.can_view_task(t) and (t.assigned_to_id = public.current_employee_id() or public.can_manage_task(t))
+                   from public.tasks t where t.id = p_task_id), false);
+$$;
+
+-- An administrator may manage an account only if every scope it holds lies within the
+-- administrator's own scope; Super Admin accounts are managed only by Super Admins.
+create or replace function public.can_manage_user(p_user_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce(public.is_super_admin() or (public.has_permission('users.manage')
+    and not exists (select 1 from public.user_roles ur join public.roles r on r.id = ur.role_id
+                    where ur.user_id = p_user_id and r.role_code = 'super_admin')
+    and not exists (select 1 from public.user_access_scopes s
+                    where s.user_id = p_user_id and not public.in_scope(s.company_id, s.unit_id, s.department_id))), false);
 $$;
 
 -- ---------------------------------------------------------------------
@@ -219,11 +237,25 @@ end $$;
 
 -- RBAC
 create policy user_profiles_select on public.user_profiles for select to authenticated
-  using (id = auth.uid() or public.has_permission('users.manage'));
+  using (id = auth.uid() or public.can_manage_user(id));
 create policy user_profiles_update_self on public.user_profiles for update to authenticated
   using (id = auth.uid()) with check (id = auth.uid());
 create policy user_profiles_update_admin on public.user_profiles for update to authenticated
-  using (public.has_permission('users.manage')) with check (public.has_permission('users.manage'));
+  using (public.can_manage_user(id)) with check (public.can_manage_user(id));
+
+-- Only an administrator who can manage the account may change its activation (never their own).
+create or replace function public.guard_profile_update()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.is_active is distinct from old.is_active and auth.uid() is not null
+     and (new.id = auth.uid() or not public.can_manage_user(new.id)) then
+    raise exception 'You are not permitted to change the activation of this account.' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+create trigger user_profiles_guard before update on public.user_profiles
+  for each row execute function public.guard_profile_update();
 
 create policy roles_select on public.roles for select to authenticated using (public.is_active_user());
 create policy roles_write on public.roles for all to authenticated
@@ -233,9 +265,9 @@ create policy role_permissions_select on public.role_permissions for select to a
 create policy role_permissions_write on public.role_permissions for all to authenticated
   using (public.has_permission('roles.manage')) with check (public.has_permission('roles.manage'));
 create policy user_roles_select on public.user_roles for select to authenticated
-  using (user_id = auth.uid() or public.has_permission('users.manage'));
+  using (user_id = auth.uid() or public.can_manage_user(user_id));
 create policy user_access_scopes_select on public.user_access_scopes for select to authenticated
-  using (user_id = auth.uid() or public.has_permission('users.manage'));
+  using (user_id = auth.uid() or public.can_manage_user(user_id));
 -- user_roles / user_access_scopes are written only via set_user_access() (security definer).
 
 -- Tasks: read via RLS, all writes through server-side functions.
@@ -250,7 +282,7 @@ create policy task_commitment_select on public.task_commitment_history for selec
 create policy task_attachments_select on public.task_attachments for select to authenticated
   using (public.can_view_task_id(task_id));
 create policy task_attachments_insert on public.task_attachments for insert to authenticated
-  with check (public.can_view_task_id(task_id) and created_by = auth.uid());
+  with check (public.can_update_task_id(task_id) and created_by = auth.uid());
 create policy task_attachments_delete on public.task_attachments for delete to authenticated
   using (created_by = auth.uid() or public.is_super_admin());
 
@@ -266,8 +298,17 @@ create policy notification_preferences_all on public.notification_preferences fo
 create policy saved_views_all on public.saved_table_views for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
 
+-- Audit rows are scoped like the records they describe.
 create policy audit_logs_select on public.audit_logs for select to authenticated
-  using (public.has_permission('audit.view'));
+  using (public.has_permission('audit.view') and (
+    public.is_super_admin()
+    or case
+      when table_name = 'companies' then public.in_company_scope(record_id::uuid)
+      when table_name = 'user_profiles' then public.can_manage_user((coalesce(new_data, old_data) ->> 'id')::uuid)
+      when table_name in ('user_roles','user_access_scopes') then public.can_manage_user((coalesce(new_data, old_data) ->> 'user_id')::uuid)
+      when coalesce(new_data, old_data) ? 'company_id' then
+        public.in_company_scope((coalesce(new_data, old_data) ->> 'company_id')::uuid)
+      else true end));
 
 create policy settings_select on public.application_settings for select to authenticated using (true);
 create policy settings_select_anon on public.application_settings for select to anon

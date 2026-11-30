@@ -15,7 +15,7 @@ $$;
 create or replace function public.next_task_code(p_at timestamptz default now())
 returns text language plpgsql security definer set search_path = public as $$
 declare
-  v_tz text := coalesce(public.app_setting('timezone') #>> '{}', 'Asia/Kolkata');
+  v_tz text := coalesce(nullif(public.app_setting('timezone') #>> '{}', ''), 'Asia/Kolkata');
   v_day date := (p_at at time zone v_tz)::date;
   v_next integer;
 begin
@@ -44,7 +44,7 @@ $$;
 create or replace function public.fmt_ts(p_ts timestamptz)
 returns text language sql stable security definer set search_path = public as $$
   select case when p_ts is null then null else
-    to_char(p_ts at time zone coalesce(public.app_setting('timezone') #>> '{}', 'Asia/Kolkata'), 'DD-Mon-YY HH12:MI AM') end;
+    to_char(p_ts at time zone coalesce(nullif(public.app_setting('timezone') #>> '{}', ''), 'Asia/Kolkata'), 'DD-Mon-YY HH12:MI AM') end;
 $$;
 
 create or replace function public.log_task_activity(
@@ -100,8 +100,8 @@ begin
       raise exception 'Selected department is not mapped to the unit.' using errcode = '22023', hint = 'department_id';
     end if;
   end if;
-  if not public.in_company_scope(p_company) then
-    raise exception 'You do not have access to the selected company.' using errcode = '42501', hint = 'company_id';
+  if not public.in_scope(p_company, p_unit, p_department) then
+    raise exception 'You do not have access to the selected company, unit or department.' using errcode = '42501', hint = 'company_id';
   end if;
 end;
 $$;
@@ -239,8 +239,8 @@ begin
     raise exception 'Assign the draft task before changing its status.' using errcode = '22023', hint = 'status_id';
   end if;
 
-  v_is_assignee := v_task.assigned_to_id is not null and v_task.assigned_to_id = v_me;
-  v_manage := public.can_manage_task(v_task);
+  v_is_assignee := coalesce(v_task.assigned_to_id = v_me, false);
+  v_manage := coalesce(public.can_manage_task(v_task), false);
 
   if v_old.status_category in ('completed','cancelled') then
     -- closed tasks can only be reopened
@@ -270,7 +270,7 @@ begin
     v_action := 'cancelled';
   elsif v_new.status_category = 'completed' then
     if v_task.requires_review and public.app_setting('review_required', 'true')::boolean
-       and not (v_is_assignee and v_task.assigned_from_id = v_me) then  -- self-assigned tasks skip review
+       and not (v_is_assignee and coalesce(v_task.assigned_from_id = v_me, false)) then  -- self-assigned tasks skip review
       if not (v_manage and public.has_permission('task.approve')) then
         raise exception 'This task requires review. Submit it for review instead.' using errcode = '42501', hint = 'status_id';
       end if;
@@ -526,7 +526,7 @@ begin
   if not found or not public.can_view_task(v_task) then
     raise exception 'Task not found or access denied.' using errcode = '42501';
   end if;
-  if not (v_task.assigned_to_id = v_me or public.can_manage_task(v_task)) then
+  if not (coalesce(v_task.assigned_to_id = v_me, false) or public.can_manage_task(v_task)) then
     raise exception 'You are not permitted to add remarks to this task.' using errcode = '42501';
   end if;
   if nullif(trim(p_text), '') is null then
@@ -679,10 +679,10 @@ $$;
 -- ---------------------------------------------------------------------
 create or replace function public.set_user_access(p_user_id uuid, p_role_ids uuid[], p_scopes jsonb, p_employee_id uuid default null)
 returns void language plpgsql security definer set search_path = public as $$
-declare v_scope jsonb; v_super uuid := (select id from public.roles where role_code = 'super_admin');
+declare v_scope jsonb; v_super uuid := (select id from public.roles where role_code = 'super_admin'); v_emp public.employees;
 begin
-  if not public.has_permission('users.manage') then
-    raise exception 'You are not permitted to manage users.' using errcode = '42501';
+  if not public.can_manage_user(p_user_id) then
+    raise exception 'You are not permitted to manage this user.' using errcode = '42501';
   end if;
   if not public.is_super_admin() then
     if v_super = any(p_role_ids) or exists (select 1 from public.user_roles where user_id = p_user_id and role_id = v_super) then
@@ -707,6 +707,14 @@ begin
   from jsonb_array_elements(coalesce(p_scopes, '[]'::jsonb)) s;
 
   if p_employee_id is not null then
+    select * into v_emp from public.employees where id = p_employee_id;
+    if not found then
+      raise exception 'Employee not found.' using errcode = '22023', hint = 'employee_id';
+    end if;
+    if not public.is_super_admin() and (not public.in_scope(v_emp.company_id, v_emp.unit_id, v_emp.department_id)
+        or (v_emp.user_id is not null and v_emp.user_id <> p_user_id)) then
+      raise exception 'You cannot link this employee to the user.' using errcode = '42501', hint = 'employee_id';
+    end if;
     update public.employees set user_id = null where user_id = p_user_id and id <> p_employee_id;
     update public.employees set user_id = p_user_id where id = p_employee_id;
   end if;

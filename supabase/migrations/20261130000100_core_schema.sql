@@ -316,7 +316,7 @@ create table public.task_attachments (
   file_size bigint,
   mime_type text,
   created_at timestamptz not null default now(),
-  created_by uuid references auth.users(id) on delete set null
+  created_by uuid default auth.uid() references auth.users(id) on delete set null
 );
 create index task_attachments_task_idx on public.task_attachments(task_id);
 

@@ -6,7 +6,7 @@
 create or replace function public.generate_task_reminders()
 returns integer language plpgsql security definer set search_path = public as $$
 declare
-  v_tz text := coalesce(public.app_setting('timezone') #>> '{}', 'Asia/Kolkata');
+  v_tz text := coalesce(nullif(public.app_setting('timezone') #>> '{}', ''), 'Asia/Kolkata');
   v_today text := to_char(now() at time zone v_tz, 'YYYYMMDD');
   v_default_hours integer[] := coalesce(
     (select array_agg(x::integer) from jsonb_array_elements_text(public.app_setting('reminder_hours', '[24,1]')) x), array[24,1]);
@@ -103,7 +103,7 @@ on conflict (id) do nothing;
 create policy task_attachments_read on storage.objects for select to authenticated
   using (bucket_id = 'task-attachments' and public.can_view_task_id(((storage.foldername(name))[1])::uuid));
 create policy task_attachments_upload on storage.objects for insert to authenticated
-  with check (bucket_id = 'task-attachments' and public.can_view_task_id(((storage.foldername(name))[1])::uuid));
+  with check (bucket_id = 'task-attachments' and public.can_update_task_id(((storage.foldername(name))[1])::uuid));
 create policy task_attachments_remove on storage.objects for delete to authenticated
   using (bucket_id = 'task-attachments' and (owner_id = auth.uid()::text or public.is_super_admin()));
 

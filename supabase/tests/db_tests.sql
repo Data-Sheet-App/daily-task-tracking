@@ -51,10 +51,10 @@ select pg_temp.ok(exists (select 1 from public.notifications n join public.emplo
 select pg_temp.login('manager@demo.local');
 
 -- ---------- Validation ----------
-select pg_temp.throws($q$select public.create_task(jsonb_build_object('description','x','company_id',(select company_id from public.employees where employee_code='E003'),'commitment_at', now()+interval '1 day'),'assign')$q$, 'Assigned To', 'assign requires assignee');
-select pg_temp.throws($q$select public.create_task(jsonb_build_object('description','x','company_id',(select company_id from public.employees where employee_code='E003'),'assigned_to_id',(select id from public.employees where employee_code='E004')),'assign')$q$, 'Commitment', 'assign requires commitment');
-select pg_temp.throws($q$select public.create_task(jsonb_build_object('description','','company_id',(select company_id from public.employees where employee_code='E003')),'draft')$q$, 'description', 'description required even for drafts');
-select pg_temp.throws($q$select public.create_task(jsonb_build_object('description','x','company_id',(select company_id from public.employees where employee_code='E003'),'task_date', now(),'assigned_to_id',(select id from public.employees where employee_code='E004'),'commitment_at', now()-interval '3 days'),'assign')$q$, 'earlier', 'commitment cannot precede task date');
+select pg_temp.throws($q$select public.create_task(jsonb_build_object('description','x','company_id',(select company_id from public.employees where employee_code='E003'),'unit_id',(select unit_id from public.employees where employee_code='E003'),'department_id',(select department_id from public.employees where employee_code='E003'),'commitment_at', now()+interval '1 day'),'assign')$q$, 'Assigned To', 'assign requires assignee');
+select pg_temp.throws($q$select public.create_task(jsonb_build_object('description','x','company_id',(select company_id from public.employees where employee_code='E003'),'unit_id',(select unit_id from public.employees where employee_code='E003'),'department_id',(select department_id from public.employees where employee_code='E003'),'assigned_to_id',(select id from public.employees where employee_code='E004')),'assign')$q$, 'Commitment', 'assign requires commitment');
+select pg_temp.throws($q$select public.create_task(jsonb_build_object('description','','company_id',(select company_id from public.employees where employee_code='E003'),'unit_id',(select unit_id from public.employees where employee_code='E003'),'department_id',(select department_id from public.employees where employee_code='E003')),'draft')$q$, 'description', 'description required even for drafts');
+select pg_temp.throws($q$select public.create_task(jsonb_build_object('description','x','company_id',(select company_id from public.employees where employee_code='E003'),'unit_id',(select unit_id from public.employees where employee_code='E003'),'department_id',(select department_id from public.employees where employee_code='E003'),'task_date', now(),'assigned_to_id',(select id from public.employees where employee_code='E004'),'commitment_at', now()-interval '3 days'),'assign')$q$, 'earlier', 'commitment cannot precede task date');
 
 -- ---------- Commitment revisions ----------
 select pg_temp.throws($q$select public.update_task((select task_id from t_ctx), jsonb_build_object('commitment_at', now()+interval '5 days'), null)$q$, 'reason', 'commitment change requires reason');
@@ -97,7 +97,28 @@ select pg_temp.login('viewer@demo.local');
 select pg_temp.ok((select count(*) > 0 from public.v_tasks), 'viewer can read tasks in scope');
 select pg_temp.throws($q$select public.create_task(jsonb_build_object('description','x','company_id',(select id from public.companies limit 1)),'draft')$q$, 'permitted', 'viewer cannot create tasks');
 select pg_temp.login('admin@demo.local');
-select pg_temp.throws($q$select public.set_user_access((select id from t_users where email='viewer@demo.local'), array[(select id from public.roles where role_code='super_admin')], '[]'::jsonb)$q$, 'Super Admin', 'admin cannot grant super admin');
+select pg_temp.throws($q$select public.set_user_access((select id from t_users where email='employee2@demo.local'), array[(select id from public.roles where role_code='super_admin')], '[]'::jsonb)$q$, 'Super Admin', 'admin cannot grant super admin');
+select pg_temp.throws($q$select public.set_user_access((select id from t_users where email='superadmin@demo.local'), array[(select id from public.roles where role_code='employee')], '[]'::jsonb)$q$, 'permitted', 'admin cannot modify super admin access');
+select pg_temp.throws($q$select public.set_user_access((select id from t_users where email='viewer@demo.local'), array[(select id from public.roles where role_code='employee')], '[]'::jsonb)$q$, 'permitted', 'admin cannot modify users outside their scope');
+select pg_temp.throws($q$select public.set_user_access((select id from t_users where email='employee2@demo.local'), array[(select id from public.roles where role_code='employee')], (select jsonb_agg(jsonb_build_object('company_id', company_id, 'unit_id', unit_id, 'department_id', department_id)) from public.employees where employee_code='E005'), (select id from public.employees where employee_code='E004'))$q$, 'link', 'admin cannot link an employee owned by another user');
+select pg_temp.ok((select count(*) = 0 from public.user_profiles where email in ('superadmin@demo.local','viewer@demo.local')), 'admin cannot list out-of-scope or super admin accounts');
+update public.user_profiles set is_active = false where email = 'superadmin@demo.local';
+select pg_temp.throws($q$update public.user_profiles set is_active = false where email = 'admin@demo.local'$q$, 'activation', 'admin cannot deactivate own account');
+reset role;
+select pg_temp.ok((select is_active from public.user_profiles where email = 'superadmin@demo.local'), 'admin cannot deactivate super admin');
+update public.user_profiles set is_active = false where email = 'employee2@demo.local';
+select pg_temp.login('employee2@demo.local');
+select pg_temp.throws($q$update public.user_profiles set is_active = true where id = auth.uid()$q$, 'activation', 'deactivated user cannot reactivate self');
+
+-- ---------- Unlinked / read-only users ----------
+reset role;
+update public.employees set user_id = null where employee_code = 'E009';
+select pg_temp.login('viewer@demo.local');
+select pg_temp.throws($q$select public.change_task_status((select task_id from t_ctx), (select id from public.task_statuses where status_code = 'IN_PROGRESS'), 'x')$q$, 'permitted', 'unlinked viewer cannot change task status');
+select pg_temp.throws($q$insert into public.task_attachments(task_id, file_path, file_name) values ((select task_id from t_ctx), 'x/y', 'y')$q$, '', 'viewer cannot add attachments');
+select pg_temp.login('manager@demo.local');
+select pg_temp.throws($q$select public.create_task(jsonb_build_object('description','x','company_id',(select company_id from public.employees where employee_code='E003'),'assigned_to_id',(select id from public.employees where employee_code='E004'),'commitment_at', now()+interval '1 day'),'assign')$q$, 'access', 'task creation limited to unit/department scope');
+select pg_temp.ok((select is_completed_in_range from public.task_history_range(now() - interval '1 day', now() + interval '1 day', '{}'::jsonb) where task_id = (select task_id from t_ctx)), 'reopened task still counted as completed in its completion period');
 
 -- ---------- Overdue & metrics ----------
 reset role;
@@ -113,6 +134,8 @@ select public.generate_task_reminders();
 create temp table t_n on commit drop as select count(*) c from public.notifications;
 select public.generate_task_reminders();
 select pg_temp.ok((select count(*) from public.notifications) = (select c from t_n), 'reminders are deduplicated');
+update public.application_settings set setting_value = '""' where setting_key = 'timezone';
+select pg_temp.ok(public.next_task_code() ~ '^TSK-\d{8}-\d{4}$' and public.fmt_ts(now()) is not null, 'blank timezone falls back to default');
 
 rollback;
 \o
