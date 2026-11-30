@@ -306,6 +306,8 @@ create policy audit_logs_select on public.audit_logs for select to authenticated
       when table_name = 'companies' then public.in_company_scope(record_id::uuid)
       when table_name = 'user_profiles' then public.can_manage_user((coalesce(new_data, old_data) ->> 'id')::uuid)
       when table_name in ('user_roles','user_access_scopes') then public.can_manage_user((coalesce(new_data, old_data) ->> 'user_id')::uuid)
+      when table_name = 'tasks' then public.can_view_task(jsonb_populate_record(null::public.tasks, coalesce(new_data, old_data)))
+      when coalesce(new_data, old_data) ? 'task_id' then public.can_view_task_id((coalesce(new_data, old_data) ->> 'task_id')::uuid)
       when coalesce(new_data, old_data) ? 'company_id' then
         public.in_company_scope((coalesce(new_data, old_data) ->> 'company_id')::uuid)
       else true end));

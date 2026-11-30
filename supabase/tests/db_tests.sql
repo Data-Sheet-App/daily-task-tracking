@@ -142,6 +142,14 @@ select pg_temp.ok((select count(*) from public.notifications) = (select c from t
 update public.application_settings set setting_value = '""' where setting_key = 'timezone';
 select pg_temp.ok(public.next_task_code() ~ '^TSK-\d{8}-\d{4}$' and public.fmt_ts(now()) is not null, 'blank timezone falls back to default');
 
+-- ---------- Audit scoping ----------
+select pg_temp.login('manager@demo.local');
+select public.create_task(jsonb_build_object('description','Hidden draft','company_id',e.company_id,'unit_id',e.unit_id,'department_id',e.department_id,'assigned_to_id',e.id,'commitment_at',now()+interval '1 day'),'draft')
+  from public.employees e where e.user_id = auth.uid();
+select pg_temp.login('admin@demo.local');
+select pg_temp.ok((select count(*) = 0 from public.audit_logs where table_name = 'tasks' and new_data ->> 'description' = 'Hidden draft'), 'audit log hides tasks the admin cannot view');
+select pg_temp.ok((select count(*) > 0 from public.audit_logs where table_name = 'tasks'), 'audit log shows visible tasks');
+
 rollback;
 \o
 \echo 'All database tests passed.'
