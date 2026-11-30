@@ -13,24 +13,24 @@ import { exportRows } from '@/lib/excel'
 import { useCompanies, useDepartments, useEmployees, useUnits } from '@/lib/lookups'
 
 type FieldType = 'text' | 'textarea' | 'number' | 'color' | 'company' | 'unit' | 'department' | 'employee' | 'category' | 'email'
-interface FieldDef { key: string; label: string; type?: FieldType; required?: boolean; list?: boolean }
+interface FieldDef { key: string; label: string; type?: FieldType; required?: boolean; list?: boolean; auto?: boolean }
 interface EntityDef { table: string; title: string; description: string; order: string; fields: FieldDef[]; nameKey: string; system?: boolean }
 
 const ENTITIES: Record<string, EntityDef> = {
   companies: { table: 'companies', title: 'Companies', description: 'Group companies', order: 'company_name', nameKey: 'company_name', fields: [
-    { key: 'company_code', label: 'Company code', required: true, list: true }, { key: 'company_name', label: 'Company name', required: true, list: true },
+    { key: 'company_code', label: 'Company code', auto: true, list: true }, { key: 'company_name', label: 'Company name', required: true, list: true },
     { key: 'display_order', label: 'Display order', type: 'number' }] },
   units: { table: 'units', title: 'Units / Locations', description: 'Plants, offices and branches per company', order: 'unit_name', nameKey: 'unit_name', fields: [
-    { key: 'company_id', label: 'Company', type: 'company', required: true, list: true }, { key: 'unit_code', label: 'Unit code', required: true, list: true },
+    { key: 'company_id', label: 'Company', type: 'company', required: true, list: true }, { key: 'unit_code', label: 'Unit code', auto: true, list: true },
     { key: 'unit_name', label: 'Unit name', required: true, list: true }, { key: 'location', label: 'Location', list: true }, { key: 'display_order', label: 'Display order', type: 'number' }] },
   departments: { table: 'departments', title: 'Departments', description: 'Departments (map to companies/units in Dept–Unit Mapping)', order: 'department_name', nameKey: 'department_name', fields: [
-    { key: 'department_code', label: 'Department code', required: true, list: true }, { key: 'department_name', label: 'Department name', required: true, list: true },
+    { key: 'department_code', label: 'Department code', auto: true, list: true }, { key: 'department_name', label: 'Department name', required: true, list: true },
     { key: 'display_order', label: 'Display order', type: 'number' }] },
   mappings: { table: 'department_unit_mappings', title: 'Department–Unit Mapping', description: 'Which departments operate in which company / unit', order: 'created_at', nameKey: 'department_id', fields: [
     { key: 'department_id', label: 'Department', type: 'department', required: true, list: true }, { key: 'company_id', label: 'Company', type: 'company', required: true, list: true },
     { key: 'unit_id', label: 'Unit (blank = all units)', type: 'unit', list: true }] },
   employees: { table: 'employees', title: 'Employees', description: 'Employee master and reporting structure', order: 'employee_name', nameKey: 'employee_name', fields: [
-    { key: 'employee_code', label: 'Employee code', required: true, list: true }, { key: 'employee_name', label: 'Employee name', required: true, list: true },
+    { key: 'employee_code', label: 'Employee code', auto: true, list: true }, { key: 'employee_name', label: 'Employee name', required: true, list: true },
     { key: 'company_id', label: 'Company', type: 'company', required: true, list: true }, { key: 'unit_id', label: 'Unit', type: 'unit', list: true },
     { key: 'department_id', label: 'Department', type: 'department', list: true }, { key: 'designation', label: 'Designation', list: true },
     { key: 'reporting_manager_id', label: 'Reporting manager', type: 'employee', list: true }, { key: 'email', label: 'Email', type: 'email', list: true },
@@ -41,7 +41,7 @@ const ENTITIES: Record<string, EntityDef> = {
     { key: 'priority_name', label: 'Priority', required: true, list: true }, { key: 'priority_level', label: 'Level (higher = more urgent)', type: 'number', required: true, list: true },
     { key: 'display_color', label: 'Colour', type: 'color', required: true, list: true }, { key: 'display_order', label: 'Display order', type: 'number', list: true }] },
   statuses: { table: 'task_statuses', title: 'Task Statuses', description: 'Workflow statuses (system statuses cannot be removed)', order: 'display_order', nameKey: 'status_name', system: true, fields: [
-    { key: 'status_code', label: 'Code', required: true, list: true }, { key: 'status_name', label: 'Status', required: true, list: true },
+    { key: 'status_code', label: 'Code', auto: true, list: true }, { key: 'status_name', label: 'Status', required: true, list: true },
     { key: 'status_category', label: 'Category', type: 'category', required: true, list: true }, { key: 'display_color', label: 'Colour', type: 'color', required: true, list: true },
     { key: 'display_order', label: 'Display order', type: 'number', list: true }] },
 }
@@ -143,7 +143,7 @@ function MasterForm({ def, row, onClose, onSaved }: { def: EntityDef; row: Row |
     for (const f of def.fields) if (f.required && (form[f.key] === '' || form[f.key] == null)) errs[f.key] = `${f.label} is required.`
     if (form.email && !/^\S+@\S+\.\S+$/.test(String(form.email))) errs.email = 'Enter a valid email.'
     if (Object.keys(errs).length) { setErrors(errs); return }
-    const payload = Object.fromEntries(def.fields.map((f) => [f.key, form[f.key] === '' ? null : f.type === 'number' ? Number(form[f.key]) : typeof form[f.key] === 'string' ? String(form[f.key]).trim() : form[f.key]]))
+    const payload = Object.fromEntries(def.fields.filter((f) => !f.auto).map((f) => [f.key, form[f.key] === '' ? null : f.type === 'number' ? Number(form[f.key]) : typeof form[f.key] === 'string' ? String(form[f.key]).trim() : form[f.key]]))
     setBusy(true)
     const res = row ? await supabase.from(def.table).update(payload).eq('id', row.id) : await supabase.from(def.table).insert(payload)
     setBusy(false)
@@ -158,7 +158,7 @@ function MasterForm({ def, row, onClose, onSaved }: { def: EntityDef; row: Row |
             <Field key={f.key} label={f.label} required={f.required} error={errors[f.key]}>
               {f.type === 'textarea' ? <Textarea value={String(form[f.key] ?? '')} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
                 : f.type && ['company', 'unit', 'department', 'employee', 'category'].includes(f.type) ? <RefSelect type={f.type} value={String(form[f.key] ?? '')} companyId={form.company_id as string} onChange={(v) => setForm({ ...form, [f.key]: v })} />
-                : <Input type={f.type === 'number' ? 'number' : f.type === 'color' ? 'color' : f.type === 'email' ? 'email' : 'text'} disabled={isSystemStatus && (f.key === 'status_code' || f.key === 'status_category')}
+                : <Input type={f.type === 'number' ? 'number' : f.type === 'color' ? 'color' : f.type === 'email' ? 'email' : 'text'} disabled={f.auto || (isSystemStatus && f.key === 'status_category')} placeholder={f.auto ? 'Auto-generated on save' : undefined}
                     value={String(form[f.key] ?? '')} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} aria-invalid={!!errors[f.key]} />}
             </Field>
           ))}

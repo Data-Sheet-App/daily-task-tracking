@@ -160,6 +160,16 @@ grant select on t_ex to authenticated;
 select pg_temp.login('employee@demo.local');
 select pg_temp.throws($q$select public.change_task_status((select id from t_ex), public.status_id_by_code('PENDING_REVIEW'), null)$q$, 'does not require review', 'review-exempt task cannot be queued for review');
 
+-- ---------- Auto-generated master codes ----------
+select pg_temp.login('superadmin@demo.local');
+insert into public.companies(company_name) values ('Auto Co A'), ('Auto Co B');
+insert into public.departments(department_name, department_code) values ('Manual Dept', 'MAN-01');
+select pg_temp.ok((select count(distinct company_code) = 2 and bool_and(company_code ~ '^CMP-\d{4}$') from public.companies where company_name like 'Auto Co %'), 'company codes are auto-generated and unique');
+select pg_temp.ok(exists (select 1 from public.departments where department_code = 'MAN-01'), 'explicit codes are kept');
+insert into public.units(company_id, unit_name) select id, 'Auto Unit' from public.companies where company_name = 'Auto Co A';
+insert into public.employees(employee_name, company_id) select 'Auto Emp', id from public.companies where company_name = 'Auto Co A';
+select pg_temp.ok((select unit_code ~ '^UNT-\d{4}$' from public.units where unit_name = 'Auto Unit') and (select employee_code ~ '^EMP-\d{4}$' from public.employees where employee_name = 'Auto Emp'), 'unit and employee codes are auto-generated');
+
 rollback;
 \o
 \echo 'All database tests passed.'
