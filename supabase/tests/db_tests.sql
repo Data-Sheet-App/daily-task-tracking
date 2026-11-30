@@ -112,6 +112,11 @@ select pg_temp.throws($q$update public.user_profiles set is_active = true where 
 
 -- ---------- Unlinked / read-only users ----------
 reset role;
+update public.tasks set assigned_to_id = (select id from public.employees where employee_code = 'E009') where id = (select task_id from t_ctx);
+select pg_temp.login('viewer@demo.local');
+select pg_temp.throws($q$select public.change_task_status((select task_id from t_ctx), (select id from public.task_statuses where status_code = 'IN_PROGRESS'), 'x')$q$, 'permitted', 'viewer assignee cannot change task status');
+select pg_temp.throws($q$select public.add_task_remark((select task_id from t_ctx), 'x')$q$, 'permitted', 'viewer assignee cannot add remarks');
+reset role;
 update public.employees set user_id = null where employee_code = 'E009';
 select pg_temp.login('viewer@demo.local');
 select pg_temp.throws($q$select public.change_task_status((select task_id from t_ctx), (select id from public.task_statuses where status_code = 'IN_PROGRESS'), 'x')$q$, 'permitted', 'unlinked viewer cannot change task status');

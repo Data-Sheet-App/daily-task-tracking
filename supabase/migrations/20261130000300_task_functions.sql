@@ -239,7 +239,7 @@ begin
     raise exception 'Assign the draft task before changing its status.' using errcode = '22023', hint = 'status_id';
   end if;
 
-  v_is_assignee := coalesce(v_task.assigned_to_id = v_me, false);
+  v_is_assignee := coalesce(v_task.assigned_to_id = v_me, false) and public.has_permission('task.edit');
   v_manage := coalesce(public.can_manage_task(v_task), false);
 
   if v_old.status_category in ('completed','cancelled') then
@@ -361,7 +361,7 @@ begin
     raise exception 'This task was modified by another user. Refresh and try again.' using errcode = '40001';
   end if;
   v_manage := public.can_manage_task(v_task);
-  v_is_assignee := v_task.assigned_to_id is not null and v_task.assigned_to_id = v_me;
+  v_is_assignee := coalesce(v_task.assigned_to_id = v_me, false) and public.has_permission('task.edit');
 
   -- Fields an assignee (without manage rights) may change
   if not v_manage then
@@ -526,7 +526,7 @@ begin
   if not found or not public.can_view_task(v_task) then
     raise exception 'Task not found or access denied.' using errcode = '42501';
   end if;
-  if not (coalesce(v_task.assigned_to_id = v_me, false) or public.can_manage_task(v_task)) then
+  if not ((coalesce(v_task.assigned_to_id = v_me, false) and public.has_permission('task.edit')) or public.can_manage_task(v_task)) then
     raise exception 'You are not permitted to add remarks to this task.' using errcode = '42501';
   end if;
   if nullif(trim(p_text), '') is null then

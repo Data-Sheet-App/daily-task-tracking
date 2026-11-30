@@ -90,7 +90,7 @@ $$;
 -- Contributors may add remarks/attachments: the assignee or a task manager.
 create or replace function public.can_update_task_id(p_task_id uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select coalesce((select public.can_view_task(t) and (t.assigned_to_id = public.current_employee_id() or public.can_manage_task(t))
+  select coalesce((select public.can_view_task(t) and ((t.assigned_to_id = public.current_employee_id() and public.has_permission('task.edit')) or public.can_manage_task(t))
                    from public.tasks t where t.id = p_task_id), false);
 $$;
 
