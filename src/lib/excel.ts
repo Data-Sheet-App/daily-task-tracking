@@ -4,7 +4,9 @@ import { downloadBlob } from './utils'
 export interface ExportColumn<T> { header: string; value: (row: T) => string | number | boolean | null | undefined }
 
 export function exportRows<T>(rows: T[], columns: ExportColumn<T>[], filename: string, format: 'xlsx' | 'csv' = 'xlsx', sheetName = 'Data') {
-  const data = rows.map((r) => Object.fromEntries(columns.map((c) => [c.header, c.value(r) ?? ''])))
+  // Prefix text that spreadsheet apps would evaluate as a formula (CSV injection).
+  const safe = (v: string | number | boolean) => (format === 'csv' && typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v)
+  const data = rows.map((r) => Object.fromEntries(columns.map((c) => [c.header, safe(c.value(r) ?? '')])))
   const ws = XLSX.utils.json_to_sheet(data, { header: columns.map((c) => c.header) })
   ws['!cols'] = columns.map((c) => ({ wch: Math.min(60, Math.max(c.header.length + 2, ...data.slice(0, 200).map((d) => String(d[c.header] ?? '').length + 1))) }))
   if (format === 'csv') {
