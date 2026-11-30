@@ -26,6 +26,7 @@ export function SettingsPage() {
   const [form, setForm] = React.useState<Record<string, unknown>>({})
   React.useEffect(() => { if (data) setForm(Object.fromEntries(data.map((s) => [s.setting_key, s.setting_value]))) }, [data])
   const save = async () => {
+    if (!String(form.timezone ?? '').trim()) { toast.error('Time zone is required'); return }
     if (form.timezone) { try { new Intl.DateTimeFormat('en', { timeZone: String(form.timezone) }) } catch { toast.error('Invalid time zone'); return } }
     const rows = (data ?? []).filter((s) => JSON.stringify(s.setting_value) !== JSON.stringify(form[s.setting_key])).map((s) => ({ setting_key: s.setting_key, setting_value: form[s.setting_key] as never }))
     if (!rows.length) { toast.info('No changes'); return }
