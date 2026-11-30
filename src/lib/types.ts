@@ -1,5 +1,6 @@
 export interface Company { id: string; company_code: string; company_name: string; is_active: boolean; display_order: number }
 export interface Unit { id: string; company_id: string; unit_code: string; unit_name: string; location: string | null; is_active: boolean; display_order: number }
+export interface Designation { id: string; designation_code: string; designation_name: string; is_active: boolean; display_order: number }
 export interface Department { id: string; department_code: string; department_name: string; is_active: boolean; display_order: number }
 export interface DeptUnitMapping { id: string; department_id: string; company_id: string; unit_id: string | null; is_active: boolean }
 export interface Employee {

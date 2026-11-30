@@ -31,7 +31,7 @@ export function AuditPage() {
       return { rows: data as Log[], count: count ?? 0 }
     },
   })
-  const tables = ['tasks', 'companies', 'units', 'departments', 'department_unit_mappings', 'employees', 'task_types', 'priorities', 'task_statuses', 'user_profiles', 'roles', 'role_permissions', 'user_roles', 'user_access_scopes', 'application_settings']
+  const tables = ['tasks', 'companies', 'units', 'departments', 'designations', 'department_unit_mappings', 'employees', 'task_types', 'priorities', 'task_statuses', 'user_profiles', 'roles', 'role_permissions', 'user_roles', 'user_access_scopes', 'application_settings']
   return (
     <div className="space-y-3">
       <PageHeader title="Audit Logs" description="Immutable record of every create, update and delete" />

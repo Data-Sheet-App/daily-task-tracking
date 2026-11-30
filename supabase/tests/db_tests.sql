@@ -177,6 +177,11 @@ insert into public.companies(company_name, company_code) values ('Lower Co', 'cm
 insert into public.companies(company_name) values ('Next Co');
 select pg_temp.ok((select count(distinct lower(company_code)) = 2 from public.companies where company_name in ('Lower Co','Next Co')), 'generated codes avoid case-insensitive clashes');
 
+insert into public.designations(designation_name) values ('Auto Designation');
+select pg_temp.ok((select designation_code ~ '^DSG-\d{4}$' from public.designations where designation_name = 'Auto Designation'), 'designation codes are auto-generated');
+select pg_temp.login('viewer@demo.local');
+select pg_temp.throws($q$insert into public.designations(designation_name) values ('Viewer Designation')$q$, 'row-level security', 'viewer cannot add designations');
+
 rollback;
 \o
 \echo 'All database tests passed.'

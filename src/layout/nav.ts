@@ -1,7 +1,6 @@
 import {
   LayoutDashboard, ListChecks, UserCheck, ClipboardCheck, History, BarChart3, Building2, MapPin, Network, GitBranch,
-  Users, Tags, Flag, CircleDot, UserCog, ShieldCheck, Settings, ScrollText, Bell, AlarmClock,
-} from 'lucide-react'
+  Users, Tags, Flag, CircleDot, UserCog, ShieldCheck, Settings, ScrollText, Bell, AlarmClock, BadgeCheck } from 'lucide-react'
 import type { Permission } from '@/lib/types'
 
 export interface NavItem { to: string; label: string; icon: typeof LayoutDashboard; perm?: Permission | Permission[] }
@@ -26,6 +25,7 @@ export const NAV: NavGroup[] = [
     { to: '/masters/companies', label: 'Companies', icon: Building2, perm: 'master.manage' },
     { to: '/masters/units', label: 'Units / Locations', icon: MapPin, perm: 'master.manage' },
     { to: '/masters/departments', label: 'Departments', icon: Network, perm: 'master.manage' },
+    { to: '/masters/designations', label: 'Designations', icon: BadgeCheck, perm: 'master.manage' },
     { to: '/masters/mappings', label: 'Dept–Unit Mapping', icon: GitBranch, perm: 'master.manage' },
     { to: '/masters/employees', label: 'Employees', icon: Users, perm: 'master.manage' },
     { to: '/masters/task-types', label: 'Task Types', icon: Tags, perm: 'master.manage' },

@@ -10,9 +10,9 @@ import { Field, Input, Textarea } from '@/components/ui/input'
 import { Dialog, DialogContent } from '@/components/ui/overlay'
 import { useAuth } from '@/auth/AuthProvider'
 import { exportRows } from '@/lib/excel'
-import { useCompanies, useDepartments, useEmployees, useUnits } from '@/lib/lookups'
+import { useCompanies, useDepartments, useDesignations, useEmployees, useUnits } from '@/lib/lookups'
 
-type FieldType = 'text' | 'textarea' | 'number' | 'color' | 'company' | 'unit' | 'department' | 'employee' | 'category' | 'email'
+type FieldType = 'text' | 'textarea' | 'number' | 'color' | 'company' | 'unit' | 'department' | 'employee' | 'category' | 'email' | 'designation'
 interface FieldDef { key: string; label: string; type?: FieldType; required?: boolean; list?: boolean; auto?: boolean }
 interface EntityDef { table: string; title: string; description: string; order: string; fields: FieldDef[]; nameKey: string; system?: boolean }
 
@@ -26,13 +26,16 @@ const ENTITIES: Record<string, EntityDef> = {
   departments: { table: 'departments', title: 'Departments', description: 'Departments (map to companies/units in Dept–Unit Mapping)', order: 'department_name', nameKey: 'department_name', fields: [
     { key: 'department_code', label: 'Department code', auto: true, list: true }, { key: 'department_name', label: 'Department name', required: true, list: true },
     { key: 'display_order', label: 'Display order', type: 'number' }] },
+  designations: { table: 'designations', title: 'Designations', description: 'Job titles used on the employee master', order: 'designation_name', nameKey: 'designation_name', fields: [
+    { key: 'designation_code', label: 'Designation code', auto: true, list: true }, { key: 'designation_name', label: 'Designation', required: true, list: true },
+    { key: 'display_order', label: 'Display order', type: 'number' }] },
   mappings: { table: 'department_unit_mappings', title: 'Department–Unit Mapping', description: 'Which departments operate in which company / unit', order: 'created_at', nameKey: 'department_id', fields: [
     { key: 'department_id', label: 'Department', type: 'department', required: true, list: true }, { key: 'company_id', label: 'Company', type: 'company', required: true, list: true },
     { key: 'unit_id', label: 'Unit (blank = all units)', type: 'unit', list: true }] },
   employees: { table: 'employees', title: 'Employees', description: 'Employee master and reporting structure', order: 'employee_name', nameKey: 'employee_name', fields: [
     { key: 'employee_code', label: 'Employee code', auto: true, list: true }, { key: 'employee_name', label: 'Employee name', required: true, list: true },
     { key: 'company_id', label: 'Company', type: 'company', required: true, list: true }, { key: 'unit_id', label: 'Unit', type: 'unit', list: true },
-    { key: 'department_id', label: 'Department', type: 'department', list: true }, { key: 'designation', label: 'Designation', list: true },
+    { key: 'department_id', label: 'Department', type: 'department', list: true }, { key: 'designation', label: 'Designation', type: 'designation', list: true },
     { key: 'reporting_manager_id', label: 'Reporting manager', type: 'employee', list: true }, { key: 'email', label: 'Email', type: 'email', list: true },
     { key: 'mobile_number', label: 'Mobile number' }, { key: 'display_order', label: 'Display order', type: 'number' }] },
   'task-types': { table: 'task_types', title: 'Task Types', description: 'Classification of tasks', order: 'task_type_name', nameKey: 'task_type_name', fields: [
@@ -126,8 +129,9 @@ function MasterTable({ def }: { def: EntityDef }) {
 }
 
 function RefSelect({ type, value, onChange, companyId }: { type: FieldType; value: string; onChange: (v: string) => void; companyId?: string }) {
-  const { data: c = [] } = useCompanies(); const { data: u = [] } = useUnits(); const { data: d = [] } = useDepartments(); const { data: e = [] } = useEmployees()
-  const opts = type === 'company' ? c.map((x) => [x.id, x.company_name]) : type === 'unit' ? u.filter((x) => !companyId || x.company_id === companyId).map((x) => [x.id, x.unit_name])
+  const { data: c = [] } = useCompanies(); const { data: u = [] } = useUnits(); const { data: d = [] } = useDepartments(); const { data: e = [] } = useEmployees(); const { data: g = [] } = useDesignations()
+  const opts = type === 'designation' ? g.filter((x) => x.is_active || x.designation_name === value).map((x) => [x.designation_name, x.designation_name])
+    : type === 'company' ? c.map((x) => [x.id, x.company_name]) : type === 'unit' ? u.filter((x) => !companyId || x.company_id === companyId).map((x) => [x.id, x.unit_name])
     : type === 'department' ? d.map((x) => [x.id, x.department_name]) : type === 'employee' ? e.filter((x) => !companyId || x.company_id === companyId).map((x) => [x.id, `${x.employee_name} (${x.employee_code})`])
     : [['open', 'Open'], ['review', 'Review'], ['completed', 'Completed'], ['cancelled', 'Cancelled']]
   return <NativeSelect className="w-full" value={value} onChange={(ev) => onChange(ev.target.value)}><option value="">Select…</option>{opts.map(([id, l]) => <option key={id} value={id}>{l}</option>)}</NativeSelect>
@@ -157,7 +161,7 @@ function MasterForm({ def, row, onClose, onSaved }: { def: EntityDef; row: Row |
           {def.fields.map((f) => (
             <Field key={f.key} label={f.label} required={f.required} error={errors[f.key]}>
               {f.type === 'textarea' ? <Textarea value={String(form[f.key] ?? '')} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
-                : f.type && ['company', 'unit', 'department', 'employee', 'category'].includes(f.type) ? <RefSelect type={f.type} value={String(form[f.key] ?? '')} companyId={form.company_id as string} onChange={(v) => setForm({ ...form, [f.key]: v })} />
+                : f.type && ['company', 'unit', 'department', 'employee', 'category', 'designation'].includes(f.type) ? <RefSelect type={f.type} value={String(form[f.key] ?? '')} companyId={form.company_id as string} onChange={(v) => setForm({ ...form, [f.key]: v })} />
                 : <Input type={f.type === 'number' ? 'number' : f.type === 'color' ? 'color' : f.type === 'email' ? 'email' : 'text'} disabled={f.auto || (isSystemStatus && f.key === 'status_category')} placeholder={f.auto ? 'Auto-generated on save' : undefined}
                     value={String(form[f.key] ?? '')} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} aria-invalid={!!errors[f.key]} />}
             </Field>

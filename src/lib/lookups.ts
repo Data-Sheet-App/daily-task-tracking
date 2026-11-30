@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from './supabase'
-import type { Company, Department, DeptUnitMapping, Employee, Priority, TaskStatus, TaskType, Unit } from './types'
+import type { Company, Department, Designation, DeptUnitMapping, Employee, Priority, TaskStatus, TaskType, Unit } from './types'
 
 async function fetchAll<T>(table: string, order: string): Promise<T[]> {
   const { data, error } = await supabase.from(table).select('*').order('display_order').order(order)
@@ -12,6 +12,7 @@ const opts = { staleTime: 5 * 60_000 }
 export const useCompanies = () => useQuery({ queryKey: ['lookup', 'companies'], queryFn: () => fetchAll<Company>('companies', 'company_name'), ...opts })
 export const useUnits = () => useQuery({ queryKey: ['lookup', 'units'], queryFn: () => fetchAll<Unit>('units', 'unit_name'), ...opts })
 export const useDepartments = () => useQuery({ queryKey: ['lookup', 'departments'], queryFn: () => fetchAll<Department>('departments', 'department_name'), ...opts })
+export const useDesignations = () => useQuery({ queryKey: ['lookup', 'designations'], queryFn: () => fetchAll<Designation>('designations', 'designation_name'), ...opts })
 export const useEmployees = () => useQuery({ queryKey: ['lookup', 'employees'], queryFn: () => fetchAll<Employee>('employees', 'employee_name'), ...opts })
 export const useTaskTypes = () => useQuery({ queryKey: ['lookup', 'task_types'], queryFn: () => fetchAll<TaskType>('task_types', 'task_type_name'), ...opts })
 export const usePriorities = () => useQuery({ queryKey: ['lookup', 'priorities'], queryFn: () => fetchAll<Priority>('priorities', 'priority_level'), ...opts })
