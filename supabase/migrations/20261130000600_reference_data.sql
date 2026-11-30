@@ -63,7 +63,7 @@ insert into public.task_statuses(status_code, status_name, display_color, status
 on conflict (status_code) do nothing;
 
 insert into public.application_settings(setting_key, setting_value, description) values
-  ('app_name', '"Daily Task Tracking"', 'Application name shown in the header'),
+  ('app_name', '"daily-task-tracking"', 'Application name shown in the header'),
   ('company_name', '"Your Company"', 'Company name used in the footer copyright'),
   ('company_logo_url', '""', 'URL of the company logo shown in the header'),
   ('app_version', '"1.0.0"', 'Application version shown in the footer'),

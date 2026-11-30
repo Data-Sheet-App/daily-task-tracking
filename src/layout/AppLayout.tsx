@@ -33,7 +33,7 @@ export function AppLayout() {
     return () => document.removeEventListener('fullscreenchange', h)
   }, [])
 
-  const appName = String(settings?.app_name ?? 'Daily Task Tracking')
+  const appName = String(settings?.app_name ?? 'daily-task-tracking')
   const companyName = String(settings?.company_name ?? '')
   const logo = String(settings?.company_logo_url ?? '')
   const version = String(settings?.app_version ?? '1.0.0')

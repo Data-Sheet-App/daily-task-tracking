@@ -48,7 +48,7 @@ export function LoginPage() {
       <div className="w-full max-w-sm rounded-xl border bg-card p-7 shadow-2xl">
         <div className="mb-6 flex flex-col items-center gap-2 text-center">
           <div className="flex size-12 items-center justify-center rounded-xl bg-primary text-white"><LockKeyhole className="size-6" /></div>
-          <h1 className="text-xl font-semibold">Daily Task Tracking</h1>
+          <h1 className="text-xl font-semibold">daily-task-tracking</h1>
           <p className="text-xs text-muted-foreground">{mode === 'login' ? 'Sign in with your company account' : 'Reset your password'}</p>
         </div>
         <form onSubmit={submit} className="space-y-4" noValidate>
