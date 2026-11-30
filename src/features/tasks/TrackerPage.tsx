@@ -91,7 +91,7 @@ export function TrackerPage({ variant }: { variant: TrackerVariant }) {
   return (
     <div>
       <PageHeader title={v.title} description={`${v.description} · ${total} task${total === 1 ? '' : 's'}`} actions={<>
-        <SavedViews variant={variant} current={{ filters, visibility, sorting }} onApply={(c) => { setFilters({ ...c.filters, ...v.filters }); setVisibility(c.visibility ?? DEFAULT_HIDDEN); setSorting(c.sorting ?? []); setPage(0) }} />
+        <SavedViews variant={variant} current={{ filters, visibility, sorting }} onApply={(c) => { setFilters({ ...c.filters, ...v.filters }); setVisibility(c.visibility ?? DEFAULT_HIDDEN); setSorting(c.sorting ?? []); setPage(0); setSelection({}) }} />
         <Button variant="outline" size="sm" onClick={() => { void refetch(); invalidate() }} aria-label="Refresh"><RefreshCw className={isFetching ? 'animate-spin' : ''} /></Button>
         {can('data.import') && can('task.create') && <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}><Upload />Import</Button>}
         {can('data.export') && (
@@ -186,7 +186,7 @@ function QuickAdd() {
     <form onSubmit={submit} className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-dashed bg-card p-2">
       <span className="px-1 text-xs font-semibold text-muted-foreground">Quick add</span>
       <Input className="h-8 min-w-60 flex-1" placeholder="Task description *" value={desc} onChange={(e) => setDesc(e.target.value)} aria-label="Quick add description" />
-      {can('task.assign') && <div className="w-56"><AssigneeSelect className="h-8 w-full" placeholder="Assign to *" value={to} onChange={setTo} aria-label="Quick add assignee" /></div>}
+      {can('task.assign') && <div className="w-56"><AssigneeSelect companyId={emp?.company_id} className="h-8 w-full" placeholder="Assign to *" value={to} onChange={setTo} aria-label="Quick add assignee" /></div>}
       <Input type="datetime-local" className="h-8 w-48" value={commit} onChange={(e) => setCommit(e.target.value)} aria-label="Quick add commitment" />
       <NativeSelect className="h-8 w-32" value={priority} onChange={(e) => setPriority(e.target.value)} aria-label="Quick add priority">
         <option value="">Priority</option>{priorities.filter((p) => p.is_active).map((p) => <option key={p.id} value={p.id}>{p.priority_name}</option>)}
