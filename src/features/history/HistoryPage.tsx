@@ -36,7 +36,9 @@ function rangeFor(mode: Mode, anchor: Date, custom: { from: string; to: string }
     return [s, e]
   }
   const tz = getAppTimeZone()
-  return [fromZonedTime(`${custom.from}T00:00:00`, tz), addDays(fromZonedTime(`${custom.to}T00:00:00`, tz), 1)]
+  const s = fromZonedTime(`${custom.from}T00:00:00`, tz), e = fromZonedTime(`${custom.to}T00:00:00`, tz)
+  if (isNaN(s.getTime()) || isNaN(e.getTime())) return [day, addDays(day, 1)]
+  return [s, addDays(e, 1)]
 }
 
 export function HistoryPage() {
