@@ -20,7 +20,7 @@ supabase start                    # starts local Postgres/Auth/Storage/Realtime
 supabase db reset                 # applies migrations + seed.sql demo data
 cp .env.example .env.local        # set VITE_SUPABASE_ANON_KEY from `supabase status`
 supabase functions serve          # (separate terminal) admin-users edge function
-npm run dev                       # http://localhost:5173
+npm run dev                       # http://localhost:5173/daily-task-tracking/
 ```
 
 Demo accounts (local seed only, password `Demo@1234`):
