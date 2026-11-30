@@ -11,7 +11,9 @@ if (!supabaseConfigured) {
 }
 
 export const supabase = createClient(supabaseConfigured ? url : 'http://localhost', supabaseConfigured ? key : 'missing-anon-key', {
-  auth: { persistSession: true, autoRefreshToken: true },
+  auth: supabaseConfigured
+    ? { persistSession: true, autoRefreshToken: true }
+    : { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   realtime: { params: { eventsPerSecond: 5 } },
 })
 
