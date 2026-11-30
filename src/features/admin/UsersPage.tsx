@@ -96,15 +96,17 @@ function UserDialog({ profile, roles, current, onClose, onSaved }: { profile: Pr
   const [employeeId, setEmployeeId] = React.useState(current.employeeId)
   const [ns, setNs] = React.useState<Scope>({ company_id: '', unit_id: null, department_id: null })
   const [busy, setBusy] = React.useState(false)
+  const [createdId, setCreatedId] = React.useState<string | null>(null)
   const save = async () => {
     if (!roleIds.length) { toast.error('Select at least one role.'); return }
     setBusy(true)
     try {
-      let uid = profile?.id
+      let uid = profile?.id ?? createdId
       if (!uid) {
         if (!email.trim() || password.length < 8) throw new Error('Email and a password of at least 8 characters are required.')
-        uid = (await callAdmin({ action: 'create', email, password, full_name: name })).user_id
-      } else if (password) {
+        uid = (await callAdmin({ action: 'create', email, password, full_name: name })).user_id as string
+        setCreatedId(uid)
+      } else if (password && profile) {
         await callAdmin({ action: 'reset_password', user_id: uid, password })
       }
       const { error } = await supabase.rpc('set_user_access', { p_user_id: uid, p_role_ids: roleIds, p_scopes: scopes, p_employee_id: employeeId || null })
