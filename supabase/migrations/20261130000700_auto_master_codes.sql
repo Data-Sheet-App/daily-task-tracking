@@ -16,13 +16,15 @@ declare
   v_prefix text := tg_argv[1];
   v_seq text := tg_argv[2];
   v_code text;
+  v_n text;
   v_taken boolean;
 begin
   if nullif(trim(to_jsonb(new) ->> v_col), '') is not null then
     return new;
   end if;
   loop
-    v_code := v_prefix || '-' || lpad(nextval(format('public.%I', v_seq))::text, 4, '0');
+    v_n := nextval(format('public.%I', v_seq))::text;
+    v_code := v_prefix || '-' || lpad(v_n, greatest(4, length(v_n)), '0');
     execute format('select exists (select 1 from public.%I where lower(%I) = lower($1))', tg_table_name, v_col)
       into v_taken using v_code;
     exit when not v_taken;

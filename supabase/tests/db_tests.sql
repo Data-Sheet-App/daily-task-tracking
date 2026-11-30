@@ -170,6 +170,13 @@ insert into public.units(company_id, unit_name) select id, 'Auto Unit' from publ
 insert into public.employees(employee_name, company_id) select 'Auto Emp', id from public.companies where company_name = 'Auto Co A';
 select pg_temp.ok((select unit_code ~ '^UNT-\d{4}$' from public.units where unit_name = 'Auto Unit') and (select employee_code ~ '^EMP-\d{4}$' from public.employees where employee_name = 'Auto Emp'), 'unit and employee codes are auto-generated');
 
+select setval('public.department_code_seq', 9998);
+insert into public.departments(department_name) values ('Dept 9999'), ('Dept 10000');
+select pg_temp.ok((select array_agg(department_code order by department_code) from public.departments where department_name in ('Dept 9999','Dept 10000')) = array['DEP-10000','DEP-9999'], 'codes keep growing past 9999');
+insert into public.companies(company_name, company_code) values ('Lower Co', 'cmp-' || lpad((select last_value + 1 from public.company_code_seq)::text, 4, '0'));
+insert into public.companies(company_name) values ('Next Co');
+select pg_temp.ok((select count(distinct lower(company_code)) = 2 from public.companies where company_name in ('Lower Co','Next Co')), 'generated codes avoid case-insensitive clashes');
+
 rollback;
 \o
 \echo 'All database tests passed.'
