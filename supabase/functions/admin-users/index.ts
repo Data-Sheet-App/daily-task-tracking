@@ -29,6 +29,14 @@ Deno.serve(async (req) => {
       if (password.length < 8) return json({ error: 'Password must be at least 8 characters.' }, 400)
       const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: body.full_name ?? '' } })
       if (error) return json({ error: error.message }, 400)
+      // Grant access as the caller so scope rules apply; never leave a half-configured login behind.
+      const { error: accessErr } = await caller.rpc('set_user_access', {
+        p_user_id: data.user.id, p_role_ids: body.role_ids ?? [], p_scopes: body.scopes ?? [], p_employee_id: body.employee_id || null,
+      })
+      if (accessErr) {
+        await admin.auth.admin.deleteUser(data.user.id)
+        return json({ error: accessErr.message }, 400)
+      }
       return json({ user_id: data.user.id })
     }
     if (body.action === 'reset_password') {
