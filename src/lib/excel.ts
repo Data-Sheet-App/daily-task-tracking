@@ -22,7 +22,7 @@ export function exportRows<T>(rows: T[], columns: ExportColumn<T>[], filename: s
 
 export async function readSheet(file: File): Promise<Record<string, unknown>[]> {
   const buf = await file.arrayBuffer()
-  const wb = XLSX.read(buf, { type: 'array', cellDates: true })
+  const wb = XLSX.read(buf, { type: 'array', cellDates: true, raw: /\.(csv|txt)$/i.test(file.name) })
   const ws = wb.Sheets[wb.SheetNames[0]!]
   if (!ws) return []
   return XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '' })

@@ -18,6 +18,7 @@ function toIso(v: unknown): string | null {
   if (v instanceof Date) return v.toISOString()
   const s = String(v).trim()
   if (!s) return null
+  if (/[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i.test(s)) { const d = new Date(s); return isNaN(d.getTime()) ? null : d.toISOString() }
   const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(s)
   if (m) return fromLocalInput(`${m[1]}T${m[2]}`)
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return fromLocalInput(`${s}T18:00`)
