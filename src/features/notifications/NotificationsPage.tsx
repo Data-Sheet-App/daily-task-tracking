@@ -67,9 +67,6 @@ function Preferences() {
   if (!data) return <Skeleton className="h-64" />
   const hours = new Set(data.remind_before_hours ?? [])
   const toggleHour = (h: number) => { const s = new Set(hours); if (s.has(h)) s.delete(h); else s.add(h); void save({ remind_before_hours: [...s].sort((a, b) => b - a) }) }
-  const Row = ({ label, checked, onChange, note }: { label: string; checked: boolean; onChange: (v: boolean) => void; note?: string }) => (
-    <label className="flex items-center justify-between gap-3 py-2 text-sm"><span>{label}{note && <span className="block text-[11px] text-muted-foreground">{note}</span>}</span><Switch checked={checked} onCheckedChange={onChange} /></label>
-  )
   return (
     <Card className="h-fit">
       <CardHeader title="Reminder preferences" description="Reminders are generated automatically every 5 minutes" />
@@ -84,5 +81,11 @@ function Preferences() {
         <Row label="WhatsApp" note="Future integration" checked={data.whatsapp_enabled} onChange={(v) => void save({ whatsapp_enabled: v })} />
       </div>
     </Card>
+  )
+}
+
+function Row({ label, checked, onChange, note }: { label: string; checked: boolean; onChange: (v: boolean) => void; note?: string }) {
+  return (
+    <label className="flex items-center justify-between gap-3 py-2 text-sm"><span>{label}{note && <span className="block text-[11px] text-muted-foreground">{note}</span>}</span><Switch checked={checked} onCheckedChange={onChange} /></label>
   )
 }
