@@ -45,9 +45,7 @@ export function StatusCell({ t, perms }: { t: TaskRow; perms: CellPerms }) {
       if (!r.ok) return
       reason = r.reason || null
     }
-    const fn = st.status_category === 'review' ? 'submit_task_for_review' : 'change_task_status'
-    const args = fn === 'submit_task_for_review' ? { p_task_id: t.id, p_remark: reason } : { p_task_id: t.id, p_status_id: id, p_reason: reason }
-    await save(fn, args, `${t.task_code}: ${st.status_name}`)
+    await save('change_task_status', { p_task_id: t.id, p_status_id: id, p_reason: reason }, `${t.task_code}: ${st.status_name}`)
   }
   return (
     <Popover open={open} onOpenChange={setOpen}>
