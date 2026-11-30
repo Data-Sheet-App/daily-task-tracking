@@ -160,6 +160,13 @@ grant select on t_ex to authenticated;
 select pg_temp.login('employee@demo.local');
 select pg_temp.throws($q$select public.change_task_status((select id from t_ex), public.status_id_by_code('PENDING_REVIEW'), null)$q$, 'does not require review', 'review-exempt task cannot be queued for review');
 
+-- ---------- Own organisation is always writable ----------
+reset role;
+delete from public.user_access_scopes where user_id = (select id from t_users where email = 'employee@demo.local');
+select pg_temp.login('employee@demo.local');
+select pg_temp.ok((select (public.create_task(jsonb_build_object('description','Own org','company_id',e.company_id,'unit_id',e.unit_id,'department_id',e.department_id,
+  'assigned_to_id',e.id,'commitment_at',now()+interval '1 day'),'assign')).id is not null from public.employees e where e.user_id = auth.uid()), 'creator can always create tasks in own organisation');
+
 rollback;
 \o
 \echo 'All database tests passed.'
