@@ -279,6 +279,9 @@ begin
     end if;
     v_action := case when v_old.status_category = 'review' then 'approved' else 'completed' end;
   elsif v_new.status_category = 'review' then
+    if not v_task.requires_review or not public.app_setting('review_required', 'true')::boolean then
+      raise exception 'This task does not require review. Mark it Completed instead.' using errcode = '22023', hint = 'status_id';
+    end if;
     if not (v_is_assignee or v_manage) then
       raise exception 'Only the assignee can submit this task for review.' using errcode = '42501';
     end if;

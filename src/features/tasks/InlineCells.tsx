@@ -6,7 +6,7 @@ import { Textarea, Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/overlay'
 import { useConfirm } from '@/components/ui/confirm'
-import { usePriorities, useStatuses } from '@/lib/lookups'
+import { usePriorities, useSettings, useStatuses } from '@/lib/lookups'
 import { fmtDateTime, fromLocalInput, toLocalInput } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { TaskRow } from '@/lib/types'
@@ -28,12 +28,14 @@ const editableCls = 'cursor-pointer rounded px-1 -mx-1 hover:bg-primary/5 hover:
 
 export function StatusCell({ t, perms }: { t: TaskRow; perms: CellPerms }) {
   const { data: statuses = [] } = useStatuses()
+  const { data: settings } = useSettings()
   const save = useSave()
   const confirm = useConfirm()
   const [open, setOpen] = React.useState(false)
   const badge = <Badge color={t.is_draft ? '#94a3b8' : t.status_color}>{t.is_draft ? 'Draft' : t.status_name}</Badge>
   if (!perms.canStatus || t.is_draft) return badge
-  const options = statuses.filter((s) => s.is_active && s.id !== t.status_id && (
+  const reviewable = t.requires_review && settings?.review_required !== false
+  const options = statuses.filter((s) => s.is_active && s.id !== t.status_id && (reviewable || s.status_category !== 'review') && (
     isClosed(t) ? s.status_code === 'REOPENED' : s.status_code !== 'REOPENED'))
   const pick = async (id: string) => {
     setOpen(false)

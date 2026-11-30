@@ -150,6 +150,16 @@ select pg_temp.login('admin@demo.local');
 select pg_temp.ok((select count(*) = 0 from public.audit_logs where table_name = 'tasks' and new_data ->> 'description' = 'Hidden draft'), 'audit log hides tasks the admin cannot view');
 select pg_temp.ok((select count(*) > 0 from public.audit_logs where table_name = 'tasks'), 'audit log shows visible tasks');
 
+-- ---------- Review-exempt tasks ----------
+select pg_temp.login('manager@demo.local');
+create temp table t_ex on commit drop as
+select (public.create_task(jsonb_build_object('description','Exempt','company_id',e.company_id,'unit_id',e.unit_id,'department_id',e.department_id,
+  'assigned_to_id',(select id from public.employees where employee_code='E004'),'requires_review',false,'commitment_at',now()+interval '1 day'),'assign')).id
+  from public.employees e where e.user_id = auth.uid();
+grant select on t_ex to authenticated;
+select pg_temp.login('employee@demo.local');
+select pg_temp.throws($q$select public.change_task_status((select id from t_ex), public.status_id_by_code('PENDING_REVIEW'), null)$q$, 'does not require review', 'review-exempt task cannot be queued for review');
+
 rollback;
 \o
 \echo 'All database tests passed.'
