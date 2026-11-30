@@ -23,7 +23,7 @@ begin
   end if;
   loop
     v_code := v_prefix || '-' || lpad(nextval(format('public.%I', v_seq))::text, 4, '0');
-    execute format('select exists (select 1 from public.%I where %I = $1)', tg_table_name, v_col)
+    execute format('select exists (select 1 from public.%I where lower(%I) = lower($1))', tg_table_name, v_col)
       into v_taken using v_code;
     exit when not v_taken;
   end loop;
