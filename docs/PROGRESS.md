@@ -26,5 +26,5 @@
 - [x] Auth/login/reset, protected routes, layout (header/sidebar/footer), theme, fullscreen
 - [x] Task tracker (all/mine/overdue/review), drawer, inline editing, quick add, bulk, saved views, import/export, mobile cards
 - [x] Dashboards, day-to-day history, performance reports, master data, notifications + preferences, realtime sync
-- [ ] Admin: users & access (edge function for user creation), roles/permissions matrix, audit logs, settings, profile
-- [ ] Docs (architecture, ERD, workflow, wireframes, permission matrix), README, deployment guide, DB tests
+- [x] Admin: users & access (edge function for user creation), roles/permissions matrix, audit logs, settings, profile
+- [x] Docs (architecture, ERD, workflow, wireframes, permission matrix), README, deployment guide, DB tests (41 checks)

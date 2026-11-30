@@ -1,0 +1,119 @@
+-- Database test suite. Run against a seeded local database:
+--   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/db_tests.sql
+-- Everything runs inside a transaction and is rolled back.
+\set QUIET on
+begin;
+\o /dev/null
+
+create function pg_temp.login(p_email text) returns void language plpgsql as $$
+begin
+  reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', (select id from auth.users where email = p_email), 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+end $$;
+
+create function pg_temp.ok(p_cond boolean, p_name text) returns void language plpgsql as $$
+begin
+  if p_cond is not true then raise exception 'FAIL: %', p_name; end if;
+  raise notice 'ok - %', p_name;
+end $$;
+
+create function pg_temp.throws(p_sql text, p_like text, p_name text) returns void language plpgsql as $$
+begin
+  begin
+    execute p_sql;
+  exception when others then
+    if sqlerrm ilike '%' || p_like || '%' then raise notice 'ok - %', p_name; return; end if;
+    raise exception 'FAIL: % (unexpected error: %)', p_name, sqlerrm;
+  end;
+  raise exception 'FAIL: % (no error raised)', p_name;
+end $$;
+
+grant execute on all functions in schema pg_temp to authenticated;
+create temp table t_users on commit drop as select email, id from auth.users;
+grant select on t_users to authenticated;
+
+-- ---------- Task creation & ID generation ----------
+select pg_temp.login('manager@demo.local');
+create temp table t_ctx on commit drop as
+select (public.create_task(jsonb_build_object(
+  'description', 'Test task A', 'company_id', e.company_id, 'unit_id', e.unit_id, 'department_id', e.department_id,
+  'assigned_to_id', (select id from public.employees where employee_code = 'E004'),
+  'commitment_at', now() + interval '2 days'), 'assign')).id as task_id
+from public.employees e where e.employee_code = 'E003';
+grant all on t_ctx to authenticated;
+
+select pg_temp.ok((select task_code ~ ('^TSK-' || to_char(now() at time zone 'Asia/Kolkata', 'YYYYMMDD') || '-\d{4}$') from public.tasks where id = (select task_id from t_ctx)), 'task code format TSK-YYYYMMDD-NNNN');
+select pg_temp.ok((select count(*) = count(distinct task_code) from public.tasks), 'task codes are unique');
+select pg_temp.ok((select original_commitment_at = commitment_at from public.tasks where id = (select task_id from t_ctx)), 'original commitment baseline captured');
+reset role;
+select pg_temp.ok(exists (select 1 from public.notifications n join public.employees e on e.user_id = n.user_id where n.task_id = (select task_id from t_ctx) and e.employee_code = 'E004'), 'assignee notified on assignment');
+select pg_temp.login('manager@demo.local');
+
+-- ---------- Validation ----------
+select pg_temp.throws($q$select public.create_task(jsonb_build_object('description','x','company_id',(select company_id from public.employees where employee_code='E003'),'commitment_at', now()+interval '1 day'),'assign')$q$, 'Assigned To', 'assign requires assignee');
+select pg_temp.throws($q$select public.create_task(jsonb_build_object('description','x','company_id',(select company_id from public.employees where employee_code='E003'),'assigned_to_id',(select id from public.employees where employee_code='E004')),'assign')$q$, 'Commitment', 'assign requires commitment');
+select pg_temp.throws($q$select public.create_task(jsonb_build_object('description','','company_id',(select company_id from public.employees where employee_code='E003')),'draft')$q$, 'description', 'description required even for drafts');
+select pg_temp.throws($q$select public.create_task(jsonb_build_object('description','x','company_id',(select company_id from public.employees where employee_code='E003'),'task_date', now(),'assigned_to_id',(select id from public.employees where employee_code='E004'),'commitment_at', now()-interval '3 days'),'assign')$q$, 'earlier', 'commitment cannot precede task date');
+
+-- ---------- Commitment revisions ----------
+select pg_temp.throws($q$select public.update_task((select task_id from t_ctx), jsonb_build_object('commitment_at', now()+interval '5 days'), null)$q$, 'reason', 'commitment change requires reason');
+select public.update_task((select task_id from t_ctx), jsonb_build_object('commitment_at', now() + interval '5 days'), 'Vendor delay');
+select pg_temp.ok((select commitment_revision_count = 1 and original_commitment_at < commitment_at from public.tasks where id = (select task_id from t_ctx)), 'revision count incremented, original preserved');
+select pg_temp.ok((select count(*) = 1 from public.task_commitment_history where task_id = (select task_id from t_ctx) and reason = 'Vendor delay'), 'commitment history row written');
+select pg_temp.throws($q$select public.update_task((select task_id from t_ctx), jsonb_build_object('description','stale'), null, now() - interval '1 day')$q$, 'modified', 'optimistic concurrency rejects stale update');
+
+-- ---------- Status transitions & review ----------
+select pg_temp.login('employee@demo.local');
+select public.change_task_status((select task_id from t_ctx), (select id from public.task_statuses where status_code = 'IN_PROGRESS'));
+select public.add_task_remark((select task_id from t_ctx), 'Working on it');
+select pg_temp.ok((select latest_remark = 'Working on it' from public.tasks where id = (select task_id from t_ctx)), 'remark updates latest_remark');
+select pg_temp.throws($q$select public.change_task_status((select task_id from t_ctx), (select id from public.task_statuses where status_code = 'COMPLETED'))$q$, 'review', 'assignee cannot complete a review-required task directly');
+select public.submit_task_for_review((select task_id from t_ctx), 'Done, please review');
+select pg_temp.throws($q$select public.review_task((select task_id from t_ctx), true, null)$q$, 'permitted', 'assignee cannot approve own task');
+select pg_temp.login('manager@demo.local');
+select public.review_task((select task_id from t_ctx), true, 'Looks good');
+select pg_temp.ok((select s.status_code = 'COMPLETED' and t.completed_at is not null from public.tasks t join public.task_statuses s on s.id = t.status_id where t.id = (select task_id from t_ctx)), 'manager approval completes task');
+select pg_temp.throws($q$select public.change_task_status((select task_id from t_ctx), (select id from public.task_statuses where status_code = 'IN_PROGRESS'))$q$, 'reopened', 'closed task must be reopened first');
+select pg_temp.throws($q$select public.change_task_status((select task_id from t_ctx), (select id from public.task_statuses where status_code = 'REOPENED'))$q$, 'reason', 'reopen requires reason');
+select public.change_task_status((select task_id from t_ctx), (select id from public.task_statuses where status_code = 'REOPENED'), 'Customer found issue');
+select pg_temp.ok((select reopened_count = 1 and completed_at is null from public.tasks where id = (select task_id from t_ctx)), 'reopen clears completion and counts');
+select pg_temp.throws($q$select public.change_task_status((select task_id from t_ctx), (select id from public.task_statuses where status_code = 'CANCELLED'))$q$, 'reason', 'cancel requires reason');
+
+-- ---------- Immutable history ----------
+select pg_temp.throws($q$update public.task_comments set comment_text = 'tampered' where task_id = (select task_id from t_ctx)$q$, 'denied', 'remarks cannot be edited by API users');
+select pg_temp.throws($q$delete from public.task_activity_history where task_id = (select task_id from t_ctx)$q$, 'denied', 'activity history cannot be deleted by API users');
+select pg_temp.throws($q$update public.tasks set description = 'direct' where id = (select task_id from t_ctx)$q$, 'denied', 'tasks cannot be updated directly');
+reset role;
+select pg_temp.throws($q$update public.task_activity_history set new_value = 'x' where task_id = (select task_id from t_ctx)$q$, '', 'activity history append-only even for owner role');
+
+-- ---------- RLS visibility & permissions ----------
+select pg_temp.login('employee@demo.local');
+select pg_temp.ok((select bool_and(assigned_to_id = public.current_employee_id() or assigned_from_id = public.current_employee_id() or created_by = auth.uid()) from public.v_tasks), 'employee sees only own tasks');
+select pg_temp.ok(not public.has_permission('task.reassign'), 'employee lacks reassign permission');
+select pg_temp.throws($q$insert into public.companies(company_code, company_name) values ('X','X')$q$, '', 'employee cannot write master data');
+select pg_temp.ok((select count(*) = 0 from public.audit_logs), 'employee cannot read audit logs');
+select pg_temp.login('viewer@demo.local');
+select pg_temp.ok((select count(*) > 0 from public.v_tasks), 'viewer can read tasks in scope');
+select pg_temp.throws($q$select public.create_task(jsonb_build_object('description','x','company_id',(select id from public.companies limit 1)),'draft')$q$, 'permitted', 'viewer cannot create tasks');
+select pg_temp.login('admin@demo.local');
+select pg_temp.throws($q$select public.set_user_access((select id from t_users where email='viewer@demo.local'), array[(select id from public.roles where role_code='super_admin')], '[]'::jsonb)$q$, 'Super Admin', 'admin cannot grant super admin');
+
+-- ---------- Overdue & metrics ----------
+reset role;
+select pg_temp.ok(not exists (select 1 from public.v_tasks v where v.is_overdue and v.status_category in ('completed','cancelled')), 'closed tasks never overdue');
+select pg_temp.ok(not exists (select 1 from public.v_tasks v where v.is_overdue and v.commitment_at > now()), 'overdue only after commitment passes');
+select pg_temp.login('manager@demo.local');
+select pg_temp.ok((select (m -> 'summary' ->> 'total')::int = (select count(*) from public.v_tasks where not is_draft) from public.dashboard_metrics('{}'::jsonb) m), 'dashboard total matches visible non-draft tasks');
+select pg_temp.ok((select (m -> 'summary' ->> 'overdue')::int = (select count(*) from public.v_tasks where is_overdue and not is_draft) from public.dashboard_metrics('{}'::jsonb) m), 'dashboard overdue matches view');
+
+-- ---------- Reminder deduplication ----------
+reset role;
+select public.generate_task_reminders();
+create temp table t_n on commit drop as select count(*) c from public.notifications;
+select public.generate_task_reminders();
+select pg_temp.ok((select count(*) from public.notifications) = (select c from t_n), 'reminders are deduplicated');
+
+rollback;
+\o
+\echo 'All database tests passed.'
