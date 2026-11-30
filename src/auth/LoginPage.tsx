@@ -32,7 +32,7 @@ export function LoginPage() {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
         if (error) throw error
       } else {
-        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` })
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}${import.meta.env.BASE_URL}reset-password` })
         if (error) throw error
         setInfo('If an account exists for this email, a password reset link has been sent.')
       }
@@ -94,7 +94,7 @@ export function ResetPasswordPage() {
         <Field label="Confirm password" required><Input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} /></Field>
         {msg && <p className={msg.ok ? 'text-xs text-emerald-600' : 'text-xs text-destructive'}>{msg.text}</p>}
         <Button type="submit" className="w-full">Update password</Button>
-        {msg?.ok && <a href="/dashboard" className="block text-center text-xs text-primary">Go to dashboard</a>}
+        {msg?.ok && <a href={`${import.meta.env.BASE_URL}dashboard`} className="block text-center text-xs text-primary">Go to dashboard</a>}
       </form>
     </div>
   )
