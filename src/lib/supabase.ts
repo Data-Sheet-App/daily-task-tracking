@@ -10,7 +10,7 @@ if (!supabaseConfigured) {
   console.error('Missing VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY. Copy .env.example to .env.local.')
 }
 
-export const supabase = createClient(url || 'http://localhost', key || 'missing-anon-key', {
+export const supabase = createClient(supabaseConfigured ? url : 'http://localhost', supabaseConfigured ? key : 'missing-anon-key', {
   auth: { persistSession: true, autoRefreshToken: true },
   realtime: { params: { eventsPerSecond: 5 } },
 })
