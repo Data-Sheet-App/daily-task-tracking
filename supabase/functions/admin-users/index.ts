@@ -33,6 +33,8 @@ Deno.serve(async (req) => {
     }
     if (body.action === 'reset_password') {
       if (String(body.password ?? '').length < 8) return json({ error: 'Password must be at least 8 characters.' }, 400)
+      const { data: canManage, error: scopeErr } = await caller.rpc('can_manage_user', { p_user_id: body.user_id })
+      if (scopeErr || !canManage) return json({ error: 'You are not permitted to manage this user.' }, 403)
       const { error } = await admin.auth.admin.updateUserById(body.user_id, { password: body.password })
       if (error) return json({ error: error.message }, 400)
       return json({ ok: true })
